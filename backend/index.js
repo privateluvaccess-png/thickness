@@ -40,6 +40,7 @@ const limiter = rateLimit({
   windowMs: 60 * 1000,
   max: 60,
   message: { error: 'Too many requests, slow down.' },
+  skip: (req) => req.path.startsWith('/aviator'), // Aviator has its own limiter
 });
 app.use('/api/', limiter);
 
@@ -63,7 +64,7 @@ app.use('/api/rewards',       require('./api/routes/rewards'));
 app.use('/api/gift-hunt',     require('./api/routes/giftHunt'));
 app.use('/api/missions',      require('./api/routes/missions'));
 app.use('/api/leaderboard',   require('./api/routes/leaderboard'));
-app.use('/api/battles',       require('./api/routes/battles'));
+app.use('/api/aviator',       require('./api/routes/aviator'));
 app.use('/api/admin',         require('./api/routes/admin'));
 
 // Inject bot into payments module
