@@ -158,30 +158,20 @@ export const updateAdminWeeklyChallengeSettings = (initData, settings) =>
 export const getAdminWeeklyChallengeResults = (initData, weekKey) =>
   API.get(`/api/admin/weekly-challenge/results${weekKey ? `?week_key=${weekKey}` : ''}`, { headers: { 'x-telegram-init-data': initData } });
 
-// Video Battles — public (user) side. Anything that costs Stars or counts as a
-// vote sends the signed Telegram initData so the server knows who's really voting.
-export const getBattle = (userId) =>
-  API.get(`/api/battles${userId ? `?user_id=${userId}` : ''}`);
-export const castBattleVote = (initData, battleId, side, qty) =>
-  API.post('/api/battles/vote', { battle_id: battleId, side, qty }, { headers: { 'x-telegram-init-data': initData } });
-export const createTokenInvoice = (initData, packId) =>
-  API.post('/api/battles/tokens/invoice', { pack_id: packId }, { headers: { 'x-telegram-init-data': initData } });
-export const castFreeBattleVote = (initData, battleId, side) =>
-  API.post('/api/battles/free-vote', { battle_id: battleId, side }, { headers: { 'x-telegram-init-data': initData } });
+// Aviator — anything that moves coins uses the SIGNED Telegram initData.
+const authH = (initData) => ({ headers: { 'x-telegram-init-data': initData } });
+export const AVIATOR_STREAM_URL = `${import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001'}/api/aviator/stream`;
+export const getAviatorState       = ()                     => API.get('/api/aviator/state');
+export const getAviatorMe          = (initData)             => API.get('/api/aviator/me', authH(initData));
+export const placeAviatorBet       = (initData, body)       => API.post('/api/aviator/bet', body, authH(initData));
+export const aviatorCashout        = (initData, slot)       => API.post('/api/aviator/cashout', { slot }, authH(initData));
+export const getAviatorLeaderboard = (period)               => API.get(`/api/aviator/leaderboard?period=${period}`);
+export const verifyAviatorRound    = (roundId)              => API.get(`/api/aviator/verify/${roundId}`);
+export const createTokenInvoice    = (initData, packId)     => API.post('/api/aviator/tokens/invoice', { pack_id: packId }, authH(initData));
+export const getAdminAviator       = (initData)             => API.get('/api/aviator/admin/overview', authH(initData));
+export const updateAdminAviator    = (initData, settings)   => API.post('/api/aviator/admin/settings', settings, authH(initData));
 
-// Video Battles — admin
-export const getAdminBattles = (initData) =>
-  API.get('/api/admin/battles', { headers: { 'x-telegram-init-data': initData } });
-export const updateAdminBattleSettings = (initData, settings) =>
-  API.post('/api/admin/battles/settings', settings, { headers: { 'x-telegram-init-data': initData } });
-export const createAdminBattle = (initData, postA, postB) =>
-  API.post('/api/admin/battles', { post_a: postA, post_b: postB }, { headers: { 'x-telegram-init-data': initData } });
-export const endAdminBattle = (initData, id) =>
-  API.post(`/api/admin/battles/${id}/end`, {}, { headers: { 'x-telegram-init-data': initData } });
-export const deleteAdminBattle = (initData, id) =>
-  API.delete(`/api/admin/battles/${id}`, { headers: { 'x-telegram-init-data': initData } });
-
-// Battle tokens — admin (packs, grants, user lookup)
+// Coin packs & grants — admin (packs, grants, user lookup)
 export const createAdminTokenPack = (initData, tokens, stars) =>
   API.post('/api/admin/tokens/packs', { tokens, stars }, { headers: { 'x-telegram-init-data': initData } });
 export const updateAdminTokenPack = (initData, id, fields) =>
