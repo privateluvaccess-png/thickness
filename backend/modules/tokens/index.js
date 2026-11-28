@@ -85,7 +85,7 @@ async function adminGrant(userId, amount, adminTelegramId, note) {
   // Best-effort heads-up in Telegram (fails silently if the user blocked the bot).
   try {
     const bot = require('../../bot');
-    await bot.telegram.sendMessage(id, `🎁 You received ${n} battle tokens! Open the Battle tab to use them. ⚔️`);
+    await bot.telegram.sendMessage(id, `🎁 You received ${n} coins! Open the Aviator tab to play. ✈️`);
   } catch { /* ignore */ }
 
   return { ...result, name: user.first_name || user.username || id };
