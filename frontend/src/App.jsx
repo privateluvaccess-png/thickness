@@ -1,10 +1,10 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, lazy, Suspense } from 'react';
 import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 import Feed from './components/Feed';
 import ChallengeView from './components/ChallengeView';
-import BattleView from './components/BattleView';
+const AviatorGame = lazy(() => import('./games/aviator/AviatorGame'));
 import SubscriptionBadge from './components/SubscriptionBadge';
-import { loginUser, getSubscription, getAdSettings, getBattle } from './api';
+import { loginUser, getSubscription, getAdSettings } from './api';
 import { languageLabels, languageOrder } from './i18n/translations';
 import logo from './assets/logo.webp';
 import ProfileButton from './components/ProfileButton';
@@ -25,17 +25,7 @@ function AppInner({
   const [navigateToPostId, setNavigateToPostId] = useState(null);
   const [activeSection, setActiveSection] = useState('feed');
   const [showPromo, setShowPromo] = useState(true);
-  const [battleEndsAt, setBattleEndsAt] = useState(null);
   const [, forceTick] = useState(0);
-
-  // One light check per app open (and when leaving the Battle tab) so the
-  // feed banner can announce the final hour.
-  useEffect(() => {
-    if (activeSection === 'battle') return;
-    getBattle(user?.telegram_id)
-      .then(res => setBattleEndsAt(res.data?.current?.ends_at || null))
-      .catch(() => {});
-  }, [activeSection, user?.telegram_id]);
 
   useEffect(() => {
     const id = setInterval(() => forceTick(n => n + 1), 60 * 1000);
@@ -100,20 +90,20 @@ function AppInner({
         {/* Right side icons */}
         <div className="flex items-center gap-1.5 flex-shrink-0">
 
-          {/* Battle shortcut — bright labelled button so nobody misses it */}
+          {/* Aviator shortcut — bright labelled button so nobody misses it */}
           <button
             onClick={() =>
-              setActiveSection(v => (v === 'battle' ? 'feed' : 'battle'))
+              setActiveSection(v => (v === 'aviator' ? 'feed' : 'aviator'))
             }
             className={`h-9 px-2.5 flex items-center justify-center gap-1 rounded-full text-xs font-extrabold whitespace-nowrap ${
-              activeSection === 'battle'
+              activeSection === 'aviator'
                 ? 'bg-white text-black'
                 : 'bg-amber-500 text-black'
             }`}
             style={{ boxShadow: '0 0 12px rgba(245,158,11,0.75)' }}
-            title="Video Battle"
+            title="Aviator"
           >
-            ⚔️ Battle
+            ✈️ Aviator
           </button>
 
           {/* Language picker */}
@@ -173,15 +163,13 @@ function AppInner({
         </div>
       </div>
 
-      {/* Battle banner — big, impossible to miss */}
-      {activeSection !== 'battle' && (
+      {/* Aviator banner — big, impossible to miss */}
+      {activeSection !== 'aviator' && (
         <button
-          onClick={() => setActiveSection('battle')}
-          className="flex-shrink-0 mx-4 mt-2 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-black text-sm font-extrabold flex items-center justify-center gap-2"
+          onClick={() => setActiveSection('aviator')}
+          className="flex-shrink-0 mx-4 mt-2 py-2.5 rounded-xl bg-gradient-to-r from-red-500 to-orange-500 text-white text-sm font-extrabold flex items-center justify-center gap-2"
         >
-          {battleEndsAt && new Date(battleEndsAt) - Date.now() > 0 && new Date(battleEndsAt) - Date.now() <= 3600 * 1000
-            ? '⏰ Final hour! Video Battle ends soon — vote now! 🔥'
-            : '⚔️ Video Battle is LIVE — tap to vote! 🔥'}
+          ✈️ Aviator is LIVE — tap to play! 🔥
         </button>
       )}
 
@@ -217,11 +205,10 @@ function AppInner({
           />
         )}
 
-        {activeSection === 'battle' && (
-          <BattleView
-            telegramId={user?.telegram_id}
-            initData={initData}
-          />
+        {activeSection === 'aviator' && (
+          <Suspense fallback={<div className="flex-1 flex items-center justify-center"><p className="text-gray-500 text-sm">Loading Aviator…</p></div>}>
+            <AviatorGame initData={initData} />
+          </Suspense>
         )}
       </div>
 
@@ -255,14 +242,14 @@ function AppInner({
         </button>
 
         <button
-          onClick={() => setActiveSection('battle')}
+          onClick={() => setActiveSection('aviator')}
           className={`flex-1 flex items-center justify-center gap-2 text-sm font-medium ${
-            activeSection === 'battle'
+            activeSection === 'aviator'
               ? 'text-amber-400'
               : 'text-gray-500'
           }`}
         >
-          ⚔️ Battle
+          ✈️ Aviator
         </button>
       </div>
 
