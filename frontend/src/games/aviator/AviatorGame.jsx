@@ -124,7 +124,7 @@ export default function AviatorGame({ initData }) {
         </div>
 
         {tab === 'play' && (
-          <>
+          <div className="flex flex-col gap-3 flex-shrink-0">
             {!snap.enabled && !round && (
               <div className="bg-zinc-800/60 rounded-2xl p-6 text-center"><p className="text-gray-300 text-sm">Aviator is paused right now. Check back soon.</p></div>
             )}
@@ -138,14 +138,7 @@ export default function AviatorGame({ initData }) {
             </div>
             <p className="text-gray-500 text-[11px] text-center">Bets {limits.min_bet}–{limits.max_bet} 🪙 · auto cash-out up to {limits.max_auto_cashout}x</p>
             <PlayerBets bets={bets} players={snap.players} totalBets={snap.total_bets} />
-            {round && (
-              <div className="bg-zinc-800/40 rounded-2xl p-3 text-[11px] text-gray-500 break-all">
-                <p className="text-gray-400 font-semibold mb-1">Provably fair · round #{round.id}</p>
-                <p>Seed hash (committed before betting): <span className="font-mono">{round.seed_hash}</span></p>
-                <p className="mt-1.5 text-gray-500 leading-relaxed">The operator configures a global house edge (currently {round.house_edge_pct}% for this round). It is a long-run statistical advantage, not a guarantee for any single round. Tap a past multiplier to verify it.</p>
-              </div>
-            )}
-          </>
+          </div>
         )}
 
         {tab === 'leaders' && <AviatorLeaderboard stats={me?.stats} />}
