@@ -12,7 +12,7 @@ import {
   getAdminNewUserSettings, updateAdminNewUserSettings,
   setAdminPostAudience, setAdminPostPin,
   getAdminWeeklyChallengeSettings, updateAdminWeeklyChallengeSettings, getAdminWeeklyChallengeResults,
-  getAdminBattles, updateAdminBattleSettings, createAdminBattle, endAdminBattle, deleteAdminBattle,
+  getAdminAviator, updateAdminAviator,
   createAdminTokenPack, updateAdminTokenPack, deleteAdminTokenPack, grantAdminTokens, getAdminTokenUser,
 } from '../api';
 
@@ -140,8 +140,8 @@ export default function AdminPanel({ initData, onClose }) {
               {/* Ad format toggles */}
               <AdsSection initData={initData} />
 
-              {/* Video Battles */}
-              <SectionBoundary name="Video Battles"><BattleSection initData={initData} /></SectionBoundary>
+              {/* Aviator + coin wallet */}
+              <SectionBoundary name="Aviator"><AviatorSection initData={initData} /></SectionBoundary>
 
               {/* Gift Hunt settings */}
               <GiftHuntSection initData={initData} />
@@ -1390,28 +1390,26 @@ function StatBox({ label, value }) {
   );
 }
 
-// Video Battles — price per vote, round length, and which two videos fight.
-// If nothing is queued when a round ends, the server auto-picks two free videos.
-function BattleSection({ initData }) {
+// Aviator — game switch, house edge (with presets), limits, stats, audit log,
+// plus the shared coin wallet tools (packs, grants). Every change is checked and
+// audit-logged on the server; a new house edge only applies to rounds created after saving.
+function AviatorSection({ initData }) {
   const [data, setData]       = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState('');
   const [busy, setBusy]       = useState(false);
-  const [picking, setPicking] = useState(false);
-  const [videos, setVideos]   = useState([]);
-  const [cursor, setCursor]   = useState(null);
-  const [pickA, setPickA]     = useState(null);
-  const [pickB, setPickB]     = useState(null);
+  const [edge, setEdge]       = useState('');
+  const [presets, setPresets] = useState([]);
 
   async function load() {
     try {
-      const res = await getAdminBattles(initData);
+      const res = await getAdminAviator(initData);
       setData(res.data);
+      setEdge(String(res.data.settings.house_edge_pct));
+      setPresets(res.data.settings.presets || []);
     } catch (err) {
       setError(err?.response?.data?.error || err.message);
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }
   useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
 
@@ -1421,90 +1419,85 @@ function BattleSection({ initData }) {
     catch (err) { setError(err?.response?.data?.error || err.message); }
     finally { setBusy(false); }
   }
+  const save = (fields) => run(() => updateAdminAviator(initData, fields));
 
   const settings = data?.settings;
-  const save = (key, value, allowZero) => {
-    const n = Number(value);
-    if (!Number.isInteger(n) || n < (allowZero ? 0 : 1)) return;
-    run(() => updateAdminBattleSettings(initData, { [key]: n }));
-  };
-
-  async function loadVideos(more) {
-    try {
-      const res = await getAdminPosts(initData, more ? cursor : undefined);
-      const vids = (res.data.posts || []).filter(p => p.type === 'video');
-      setVideos(prev => (more ? [...prev, ...vids] : vids));
-      setCursor(res.data.nextCursor);
-    } catch (err) {
-      setError(err?.response?.data?.error || err.message);
-    }
-  }
-
-  function openPicker() {
-    setPicking(true);
-    if (videos.length === 0) loadVideos(false);
-  }
-
-  function pick(post) {
-    if (pickA?.id === post.id) return setPickA(null);
-    if (pickB?.id === post.id) return setPickB(null);
-    if (!pickA) setPickA(post);
-    else if (!pickB) setPickB(post);
-  }
-
-  async function startBattle() {
-    await run(() => createAdminBattle(initData, pickA.id, pickB.id));
-    setPickA(null); setPickB(null); setPicking(false);
-  }
-
-  const statusColor = { active: 'text-green-400', queued: 'text-amber-400', settled: 'text-gray-500' };
+  const inputCls = 'w-20 flex-shrink-0 bg-zinc-800 text-white text-sm rounded-lg px-2 py-1 text-center outline-none';
+  const edgeNum = Number(edge);
+  const edgeChanged = data && edgeNum !== Number(settings.house_edge_pct);
 
   return (
     <div className="flex flex-col gap-2 bg-zinc-800/50 rounded-xl p-3">
-      <span className="text-gray-400 text-xs font-semibold uppercase">⚔️ Video Battles</span>
+      <span className="text-gray-400 text-xs font-semibold uppercase">✈️ Aviator</span>
       {error && <p className="text-red-400 text-xs">{error}</p>}
       {loading ? <p className="text-gray-500 text-xs">Loading...</p> : !data ? (
         <button onClick={() => { setLoading(true); setError(''); load(); }} className="self-start text-xs text-amber-400">Retry</button>
       ) : (
         <>
           <div className="flex items-center justify-between bg-zinc-900 rounded-lg px-3 py-2.5">
-            <span className="text-white text-sm">Battles on</span>
-            <button
-              onClick={() => run(() => updateAdminBattleSettings(initData, { enabled: !settings.enabled }))}
-              disabled={busy}
-              className={`flex-shrink-0 w-12 h-7 rounded-full transition-colors relative disabled:opacity-50 ${settings.enabled ? 'bg-green-600' : 'bg-zinc-700'}`}
-            >
+            <span className="text-white text-sm">Game enabled</span>
+            <button onClick={() => save({ enabled: !settings.enabled })} disabled={busy}
+              className={`flex-shrink-0 w-12 h-7 rounded-full transition-colors relative disabled:opacity-50 ${settings.enabled ? 'bg-green-600' : 'bg-zinc-700'}`}>
               <span className={`absolute top-0.5 w-6 h-6 rounded-full bg-white transition-transform ${settings.enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
             </button>
           </div>
 
+          {/* House edge */}
+          <div className="bg-zinc-900 rounded-lg p-3 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-white text-sm">House edge</p>
+                <p className="text-gray-500 text-[11px]">Current: {settings.house_edge_pct}% · player return (RTP) {data.theoretical_rtp_pct}%. Applies to NEW rounds only.</p>
+              </div>
+              <input type="number" step="0.1" min="0" max="50" value={edge} onChange={e => setEdge(e.target.value)} className={inputCls} />
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {presets.map((p, i) => (
+                <button key={i} onClick={() => setEdge(String(p.pct))}
+                  className="py-1.5 rounded-lg bg-zinc-800 text-gray-200 text-[11px] font-semibold">{p.label}<br />{p.pct}%</button>
+              ))}
+            </div>
+            <button disabled={busy || !edgeChanged || !(edgeNum >= 0 && edgeNum <= 50)}
+              onClick={() => confirm(`Set house edge to ${edgeNum}% for all new rounds?`) && save({ house_edge_pct: edgeNum })}
+              className="w-full py-2 rounded-lg bg-amber-500 text-black text-sm font-bold disabled:opacity-40">Save house edge</button>
+            <details className="text-[11px] text-gray-500">
+              <summary className="cursor-pointer text-gray-400">Edit presets</summary>
+              <div className="flex flex-col gap-1.5 mt-2">
+                {presets.map((p, i) => (
+                  <div key={i} className="flex gap-1.5">
+                    <input value={p.label} onChange={e => setPresets(arr => arr.map((x, j) => j === i ? { ...x, label: e.target.value } : x))}
+                      className="flex-1 min-w-0 bg-zinc-800 text-white text-xs rounded px-2 py-1 outline-none" />
+                    <input type="number" step="0.1" value={p.pct} onChange={e => setPresets(arr => arr.map((x, j) => j === i ? { ...x, pct: e.target.value } : x))}
+                      className="w-16 bg-zinc-800 text-white text-xs rounded px-2 py-1 text-center outline-none" />
+                  </div>
+                ))}
+                <button disabled={busy} onClick={() => save({ presets })} className="py-1.5 rounded-lg bg-zinc-700 text-white text-xs font-semibold">Save presets</button>
+              </div>
+            </details>
+          </div>
+
           {[
-            { key: 'vote_cost_tokens', label: 'Tokens per vote', hint: 'What 1 vote costs a user', min: 1 },
-            { key: 'round_hours', label: 'Round length (hours)', hint: '48 = 2 days', min: 1 },
-            { key: 'underdog_bonus_xp', label: 'Underdog bonus XP', hint: 'Extra XP for backing the winner while it was behind (0 = off)', min: 0 },
-            { key: 'winner_xp', label: 'XP for backing the winner', hint: 'Paid out when the round ends', min: 1 },
+            { key: 'min_bet', label: 'Minimum bet (coins)' },
+            { key: 'max_bet', label: 'Maximum bet (coins)' },
+            { key: 'betting_seconds', label: 'Betting countdown (s)' },
+            { key: 'round_interval_seconds', label: 'Pause between rounds (s)' },
+            { key: 'max_auto_cashout', label: 'Max auto cash-out (x)' },
           ].map(f => (
             <div key={f.key} className="flex items-center justify-between bg-zinc-900 rounded-lg px-3 py-2.5">
-              <div className="min-w-0">
-                <p className="text-white text-sm">{f.label}</p>
-                <p className="text-gray-500 text-[11px]">{f.hint}</p>
-              </div>
-              <input
-                type="number"
-                min={f.min}
-                defaultValue={settings[f.key]}
-                onBlur={e => save(f.key, e.target.value, f.min === 0)}
-                className="w-16 flex-shrink-0 bg-zinc-800 text-white text-sm rounded-lg px-2 py-1 text-center outline-none"
-              />
+              <p className="text-white text-sm">{f.label}</p>
+              <input type="number" defaultValue={settings[f.key]} className={inputCls}
+                onBlur={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n !== Number(settings[f.key])) save({ [f.key]: n }); }} />
             </div>
           ))}
 
           <div className="grid grid-cols-2 gap-2">
             {[
-              ['⭐ Stars earned', data.stats.stars_earned],
-              ['🪙 Tokens sold', data.stats.tokens_sold],
-              ['🪙 Tokens spent', data.stats.tokens_spent],
-              ['🪙 Unspent by users', data.stats.tokens_outstanding],
+              ['Players (all-time)', data.stats.players], ['Active (1h)', data.stats.active_players],
+              ['Rounds played', data.stats.rounds], ['Avg crash', data.stats.avg_crash ? `${data.stats.avg_crash}x` : '—'],
+              ['🪙 Total bets', data.stats.total_bets], ['🪙 Total payouts', data.stats.total_payouts],
+              ['🪙 House net', data.stats.house_net], ['Actual RTP', data.stats.actual_rtp_pct === null ? '—' : `${data.stats.actual_rtp_pct}%`],
+              ['⭐ Stars earned', data.token_stats.stars_earned], ['🪙 Coins sold', data.token_stats.tokens_sold],
+              ['🪙 Coins spent', data.token_stats.tokens_spent], ['🪙 Unspent by users', data.token_stats.tokens_outstanding],
             ].map(([label, val]) => (
               <div key={label} className="bg-zinc-900 rounded-lg px-3 py-2">
                 <p className="text-white text-sm font-bold">{val}</p>
@@ -1516,55 +1509,21 @@ function BattleSection({ initData }) {
           <TokenPacksEditor initData={initData} packs={data.packs} busy={busy} run={run} />
           <TokenGrantForm initData={initData} onDone={load} />
 
-          {!picking ? (
-            <button onClick={openPicker} className="w-full py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-sm font-semibold">
-              + Pick two videos for a battle
-            </button>
-          ) : (
-            <div className="flex flex-col gap-2 bg-zinc-900 rounded-lg p-2.5">
-              <p className="text-gray-400 text-xs">Tap two videos. 1st = A, 2nd = B. It starts right away if no battle is running, otherwise it waits in the queue.</p>
-              <div className="max-h-64 overflow-y-auto flex flex-col gap-1.5">
-                {videos.map(v => {
-                  const slot = pickA?.id === v.id ? 'A' : pickB?.id === v.id ? 'B' : null;
-                  return (
-                    <button key={v.id} onClick={() => pick(v)}
-                      className={`flex items-center gap-2 text-left rounded-lg px-2.5 py-2 ${slot ? 'bg-amber-500/20 border border-amber-500/50' : 'bg-zinc-800'}`}>
-                      <span className="w-6 text-center text-amber-400 text-sm font-bold">{slot || ''}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm text-gray-200 truncate">{v.caption || '(no caption)'}</span>
-                        <span className={`text-[11px] ${v.tier === 'premium' ? 'text-amber-400' : 'text-green-400'}`}>{v.tier === 'premium' ? '⭐ Premium' : 'Free'}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-                {cursor && <button onClick={() => loadVideos(true)} className="py-2 text-xs text-gray-400">Load more</button>}
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => { setPicking(false); setPickA(null); setPickB(null); }} className="flex-1 py-2 rounded-lg bg-zinc-800 text-gray-300 text-sm">Cancel</button>
-                <button onClick={startBattle} disabled={!pickA || !pickB || busy} className="flex-1 py-2 rounded-lg bg-amber-500 text-black text-sm font-bold disabled:opacity-40">Start battle</button>
-              </div>
-            </div>
-          )}
+          <span className="text-gray-400 text-xs font-semibold uppercase mt-1">Recent rounds (edge snapshot)</span>
+          <div className="flex flex-wrap gap-1.5">
+            {data.rounds.length === 0 ? <p className="text-gray-500 text-xs">None yet.</p> : data.rounds.map(r => (
+              <span key={r.id} className="bg-zinc-900 rounded-lg px-2 py-1 text-[11px] text-gray-300">
+                #{r.id} · {Number(r.crash_multiplier).toFixed(2)}x · {r.house_edge_pct}%
+              </span>
+            ))}
+          </div>
 
-          <span className="text-gray-400 text-xs font-semibold uppercase mt-1">Recent battles</span>
-          {data.battles.length === 0 ? <p className="text-gray-500 text-xs">None yet.</p> : data.battles.map(b => (
-            <div key={b.id} className="bg-zinc-900 rounded-lg px-3 py-2 flex flex-col gap-1">
-              <div className="flex items-center justify-between">
-                <span className={`text-xs font-semibold ${statusColor[b.status] || ''}`}>
-                  {b.status === 'active' ? 'LIVE' : b.status}{b.auto_picked ? ' · auto' : ''}
-                </span>
-                <span className="text-xs text-gray-400">🪙 {b.tokens_total || 0}</span>
-              </div>
-              <p className="text-xs text-gray-300 truncate">A: {b.label_a} <span className="text-gray-500">({b.votes_a})</span></p>
-              <p className="text-xs text-gray-300 truncate">B: {b.label_b} <span className="text-gray-500">({b.votes_b})</span></p>
-              {b.status === 'active' && (
-                <button onClick={() => confirm('End this battle now and pay out winners?') && run(() => endAdminBattle(initData, b.id))}
-                  disabled={busy} className="self-start text-xs text-red-400 mt-0.5">End now</button>
-              )}
-              {b.status === 'queued' && (
-                <button onClick={() => run(() => deleteAdminBattle(initData, b.id))}
-                  disabled={busy} className="self-start text-xs text-red-400 mt-0.5">Remove from queue</button>
-              )}
+          <span className="text-gray-400 text-xs font-semibold uppercase mt-1">Configuration audit log</span>
+          {data.audit.length === 0 ? <p className="text-gray-500 text-xs">No changes yet.</p> : data.audit.map((a, i) => (
+            <div key={i} className="bg-zinc-900 rounded-lg px-3 py-2">
+              <p className="text-xs text-gray-300">{a.action === 'house_edge_change' ? 'House edge' : 'Settings'} · admin {a.admin_id}</p>
+              <p className="text-[11px] text-gray-500 break-all">{JSON.stringify(a.old_value)} → {JSON.stringify(a.new_value)}</p>
+              <p className="text-[10px] text-gray-600">{new Date(a.created_at).toLocaleString()}</p>
             </div>
           ))}
         </>
