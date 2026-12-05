@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import TonDepositAdmin from './TonDepositAdmin';
 import {
   getAdminStats, getAdminPosts, deletePost,
   getAdminPremiumBreakdown, getAdminPremiumHistory,
@@ -1508,6 +1509,7 @@ function AviatorSection({ initData }) {
 
           <TokenPacksEditor initData={initData} packs={data.packs} busy={busy} run={run} />
           <TokenGrantForm initData={initData} onDone={load} />
+          <TonDepositAdmin initData={initData} />
 
           <span className="text-gray-400 text-xs font-semibold uppercase mt-1">Recent rounds (edge snapshot)</span>
           <div className="flex flex-wrap gap-1.5">
