@@ -113,7 +113,7 @@ export default function AviatorGame({ initData }) {
           </button>
         </div>
 
-        {showShop && <AviatorWallet packs={me?.packs} initData={initData} onClose={() => setShowShop(false)} onPaid={() => [1500, 4000, 8000].forEach(ms => setTimeout(refreshMe, ms))} notify={notify} />}
+        {showShop && <AviatorWallet packs={me?.packs} ton={me?.ton} initData={initData} onClose={() => setShowShop(false)} onPaid={() => [1500, 4000, 8000].forEach(ms => setTimeout(refreshMe, ms))} notify={notify} />}
 
         {toast && <p className="sticky top-0 z-10 text-center text-sm text-white bg-zinc-700 border border-zinc-600 rounded-xl py-2.5 px-3 shadow-lg">{toast}</p>}
 
