@@ -1,189 +1,83 @@
-const router = require('express').Router();
-const rateLimit = require('express-rate-limit');
-const { verifyTelegramInitData } = require('../../modules/users');
-const requireAdmin = require('../../middleware/requireAdmin');
-const aviator = require('../../modules/aviator');
-const { listPacks } = require('../../modules/tokens');
-const ton = require('../../modules/aviator/ton');
+import React, { useEffect, useRef, useState } from 'react';
+import { TonConnectButton, useTonConnectUI, useTonWallet } from '@tonconnect/ui-react';
+import { commentPayloadBase64 } from './tonPayload';
+import { createTonIntent, checkTonDeposits } from '../../api';
 
-// Identity always comes from SIGNED Telegram initData, never a client-claimed id.
-function verifiedUser(req) {
-  const initData = req.headers['x-telegram-init-data'];
-  return initData ? verifyTelegramInitData(initData) : null;
+// Deposit with TON through TON Connect. The wallet only sends the payment; the
+// server credits coins after it finds the transaction on-chain with our unique memo.
+export default function TonDeposit({ cfg, initData, notify, onCredited }) {
+  const [tonUi] = useTonConnectUI();
+  const wallet = useTonWallet();
+  const [amount, setAmount] = useState(String(cfg.min_ton || 1));
+  const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const pollRef = useRef(null);
+
+  const ton = Number(amount);
+  const coins = Number.isFinite(ton) ? Math.floor(ton * cfg.coins_per_ton) : 0;
+  const valid = Number.isFinite(ton) && ton >= cfg.min_ton;
+
+  function stopPolling() { clearInterval(pollRef.current); pollRef.current = null; setWaiting(false); }
+  useEffect(() => () => clearInterval(pollRef.current), []);
+
+  async function check(silent) {
+    try {
+      const r = (await checkTonDeposits(initData)).data;
+      const done = r.results.find(x => x.status === 'credited');
+      if (done) { stopPolling(); notify(`🎉 TON received — 🪙 ${done.coins} added to your balance.`); onCredited(); return true; }
+      if (r.results.some(x => x.status === 'underpaid')) { stopPolling(); notify('Payment received but it was less than the amount you chose. Contact support.'); }
+      else if (!silent) notify('Not confirmed yet — payments can take a minute. Try again shortly.');
+    } catch (err) { if (!silent) notify(err?.response?.data?.error || 'Could not check the payment.'); }
+    return false;
+  }
+
+  function startPolling() {
+    setWaiting(true);
+    let tries = 0;
+    clearInterval(pollRef.current);
+    pollRef.current = setInterval(async () => {
+      tries += 1;
+      if (await check(true) || tries >= 40) stopPolling();   // ~3.5 minutes
+    }, 5000);
+  }
+
+  async function pay() {
+    if (!wallet) { tonUi.openModal(); return; }
+    setBusy(true);
+    try {
+      const intent = (await createTonIntent(initData, ton)).data;
+      const payload = commentPayloadBase64(intent.memo);
+      await tonUi.sendTransaction({
+        validUntil: intent.valid_until,
+        messages: [{ address: intent.address, amount: intent.nano, payload }],
+      });
+      notify('Payment sent — waiting for confirmation…');
+      startPolling();
+    } catch (err) {
+      const msg = err?.response?.data?.error;
+      if (msg) notify(msg); else if (!/reject|cancel|declin/i.test(String(err?.message || ''))) notify('Could not send the payment.');
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <span className="text-gray-400 text-xs">1 TON = 🪙 {cfg.coins_per_ton}</span>
+        <TonConnectButton />
+      </div>
+      <div className="flex items-center gap-2">
+        <input type="number" step="0.1" min={cfg.min_ton} value={amount} onChange={e => setAmount(e.target.value)}
+          className="flex-1 min-w-0 h-10 bg-zinc-900 text-white text-center text-base font-bold rounded-lg outline-none" />
+        <span className="text-gray-300 text-sm font-semibold">TON</span>
+      </div>
+      <p className="text-center text-sm text-amber-400 font-bold">You get 🪙 {valid ? coins : 0}</p>
+      <button disabled={busy || waiting || !valid} onClick={pay}
+        className="w-full py-3 rounded-xl bg-sky-500 text-black text-sm font-extrabold disabled:opacity-40">
+        {!wallet ? 'Connect wallet' : busy ? 'Opening wallet…' : waiting ? 'Waiting for confirmation…' : `Pay ${valid ? ton : ''} TON`}
+      </button>
+      {waiting && <button onClick={() => check(false)} className="text-xs text-sky-400">I've paid — check now</button>}
+      {!valid && <p className="text-[11px] text-red-400 text-center">Minimum deposit is {cfg.min_ton} TON.</p>}
+      <p className="text-gray-500 text-[11px]">Send only from your own wallet. Coins are added automatically once the transaction is confirmed on the TON network. Coins are in-app credit for playing.</p>
+    </div>
+  );
 }
-const needUser = (req, res) => {
-  const u = verifiedUser(req);
-  if (!u) res.status(403).json({ error: 'Please reopen the app and try again.' });
-  return u;
-};
-
-// Aviator polls/streams more than the rest of the app, so it has its own limits
-// (the global 60/min limiter skips /aviator — see index.js).
-router.use(rateLimit({ windowMs: 60 * 1000, max: 240, message: { error: 'Too many requests, slow down.' } }));
-
-// Per-user throttle on money actions (in-memory; fine for one instance + DB guards).
-const actions = new Map();
-function throttled(userId) {
-  const now = Date.now(), arr = (actions.get(userId) || []).filter(t => now - t < 5000);
-  if (arr.length >= 8) { actions.set(userId, arr); return true; }
-  arr.push(now); actions.set(userId, arr); return false;
-}
-setInterval(() => { const now = Date.now(); for (const [k, v] of actions) if (!v.some(t => now - t < 5000)) actions.delete(k); }, 60000).unref();
-
-// ── Live stream (Server-Sent Events) ────────────────────────────────────────
-const clients = new Set();
-let loopTimer = null, busy = false, tickCount = 0;
-
-function send(res, event, data) { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
-
-async function loop() {
-  if (busy || !clients.size) return;
-  busy = true;
-  try {
-    tickCount++;
-    const fullTick = tickCount % 4 === 0;                  // bets feed ~1/s, state ~4/s
-    const snap = await aviator.snapshot({ withBets: fullTick });
-    for (const res of clients) {
-      send(res, 'state', { ...snap, bets: undefined });
-      if (fullTick) send(res, 'bets', snap.bets);
-    }
-  } catch (err) {
-    console.error('[aviator] loop error:', err.message);
-  } finally { busy = false; }
-}
-
-router.get('/stream', (req, res) => {
-  res.set({
-    'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
-  });
-  res.flushHeaders?.();
-  res.write('retry: 1500\n\n');
-  clients.add(res);
-  if (!loopTimer) loopTimer = setInterval(loop, 250);
-  loop();
-  const ping = setInterval(() => res.write(': ping\n\n'), 20000);
-  req.on('close', () => {
-    clearInterval(ping); clients.delete(res);
-    if (!clients.size && loopTimer) { clearInterval(loopTimer); loopTimer = null; }
-  });
-});
-
-// ── Plain reads (also the fallback if the stream is unavailable) ────────────
-router.get('/state', async (req, res) => {
-  try { res.json({ success: true, ...(await aviator.snapshot()) }); }
-  catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-router.get('/me', async (req, res) => {
-  const u = needUser(req, res); if (!u) return;
-  try {
-    await aviator.advance();
-    const [me, packs, tonCfg] = await Promise.all([aviator.getMe(u.id), listPacks({ activeOnly: true }), ton.publicConfig().catch(() => ({ enabled: false }))]);
-    res.json({ success: true, ...me, packs, ton: tonCfg });
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-router.get('/leaderboard', async (req, res) => {
-  try {
-    const period = ['daily', 'weekly', 'all'].includes(req.query.period) ? req.query.period : 'daily';
-    res.json({ success: true, period, rows: await aviator.getLeaderboard(period) });
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-router.get('/verify/:id', async (req, res) => {
-  try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Bad round id.' });
-    const r = await aviator.verifyRound(id);
-    if (!r) return res.status(404).json({ error: 'Round not found.' });
-    res.json({ success: true, ...r });
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-// ── Money actions ───────────────────────────────────────────────────────────
-const BET_ERRORS = {
-  insufficient: 'Not enough coins.', closed: 'Betting is closed for this round.',
-  already_bet: 'You already have a bet in this slot.', bad_amount: 'That bet amount is not allowed.',
-  bad_auto: 'Invalid auto cash-out.', disabled: 'Aviator is paused right now.', bad_slot: 'Invalid bet slot.',
-};
-
-router.post('/bet', async (req, res) => {
-  const u = needUser(req, res); if (!u) return;
-  if (throttled(String(u.id))) return res.status(429).json({ error: 'Slow down a little.' });
-  try {
-    const { slot, amount, auto_cashout, key } = req.body || {};
-    const r = await aviator.placeBet({
-      userId: u.id, name: u.first_name || u.username, slot, amount, auto: auto_cashout, key,
-    });
-    if (!r.ok) return res.status(400).json({ error: BET_ERRORS[r.reason] || 'Bet not accepted.', reason: r.reason, balance: r.balance });
-    res.json({ success: true, balance: r.balance, duplicate: r.reason === 'duplicate' });
-  } catch (err) { res.status(500).json({ error: 'Could not place the bet.' }); console.error('[aviator] bet:', err.message); }
-});
-
-router.post('/cashout', async (req, res) => {
-  const u = needUser(req, res); if (!u) return;
-  if (throttled(String(u.id))) return res.status(429).json({ error: 'Slow down a little.' });
-  try {
-    const r = await aviator.cashOut({ userId: u.id, slot: req.body?.slot });
-    if (!r.ok) {
-      const msg = r.reason === 'crashed' ? 'Too late — the plane flew away.'
-        : r.reason === 'already_settled' ? 'That bet is already settled.'
-        : r.reason === 'not_started' ? 'The round has not started yet.' : 'No active bet to cash out.';
-      return res.status(400).json({ error: msg, reason: r.reason });
-    }
-    res.json({ success: true, payout: r.payout, multiplier: r.multiplier, balance: r.balance });
-  } catch (err) { res.status(500).json({ error: 'Could not cash out.' }); console.error('[aviator] cashout:', err.message); }
-});
-
-// Stars invoice for a coin pack. Coins are credited only after Telegram confirms
-// payment (bot.js → payments module → token_credit, which dedupes by charge id).
-router.post('/tokens/invoice', async (req, res) => {
-  const u = needUser(req, res); if (!u) return;
-  try {
-    const packs = await listPacks({ activeOnly: true });
-    const pack = packs.find(p => String(p.id) === String(req.body?.pack_id));
-    if (!pack) return res.status(400).json({ error: 'That pack is no longer available.' });
-    const bot = require('../../bot');
-    const invoice = await bot.telegram.createInvoiceLink({
-      title: `${pack.tokens} Coins`, description: 'Coins to play Aviator in Thickness',
-      payload: `tk_${pack.tokens}_${u.id}`, currency: 'XTR',
-      prices: [{ label: `${pack.tokens} coins`, amount: pack.stars }],
-    });
-    res.json({ success: true, invoice });
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-// ── TON Connect deposits (server verifies on-chain; frontend success is never trusted) ──
-router.post('/ton/intent', async (req, res) => {
-  const u = needUser(req, res); if (!u) return;
-  if (throttled(String(u.id))) return res.status(429).json({ error: 'Slow down a little.' });
-  try { res.json({ success: true, ...(await ton.createIntent(u.id, req.body?.ton)) }); }
-  catch (err) { res.status(400).json({ error: err.message }); }
-});
-router.post('/ton/check', async (req, res) => {
-  const u = needUser(req, res); if (!u) return;
-  try { res.json({ success: true, ...(await ton.checkUser(u.id)) }); }
-  catch (err) { res.status(502).json({ error: err.message }); }
-});
-
-// ── Admin (server-side ADMIN_TELEGRAM_IDS check on every route) ─────────────
-router.get('/admin/overview', requireAdmin, async (req, res) => {
-  try { res.json({ success: true, ...(await aviator.adminOverview()) }); }
-  catch (err) { res.status(500).json({ error: err.message }); }
-});
-router.post('/admin/settings', requireAdmin, async (req, res) => {
-  try { res.json({ success: true, settings: await aviator.updateSettings(req.body || {}, req.adminTelegramId) }); }
-  catch (err) { res.status(400).json({ error: err.message }); }
-});
-
-router.get('/admin/ton', requireAdmin, async (req, res) => {
-  try { res.json({ success: true, ...(await ton.adminList()) }); }
-  catch (err) { res.status(500).json({ error: err.message }); }
-});
-router.post('/admin/ton', requireAdmin, async (req, res) => {
-  try { res.json({ success: true, settings: await ton.updateSettings(req.body || {}, req.adminTelegramId) }); }
-  catch (err) { res.status(400).json({ error: err.message }); }
-});
-
-module.exports = router;
