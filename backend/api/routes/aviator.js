@@ -4,6 +4,7 @@ const { verifyTelegramInitData } = require('../../modules/users');
 const requireAdmin = require('../../middleware/requireAdmin');
 const aviator = require('../../modules/aviator');
 const { listPacks } = require('../../modules/tokens');
+const ton = require('../../modules/aviator/ton');
 
 // Identity always comes from SIGNED Telegram initData, never a client-claimed id.
 function verifiedUser(req) {
@@ -78,8 +79,8 @@ router.get('/me', async (req, res) => {
   const u = needUser(req, res); if (!u) return;
   try {
     await aviator.advance();
-    const [me, packs] = await Promise.all([aviator.getMe(u.id), listPacks({ activeOnly: true })]);
-    res.json({ success: true, ...me, packs });
+    const [me, packs, tonCfg] = await Promise.all([aviator.getMe(u.id), listPacks({ activeOnly: true }), ton.publicConfig().catch(() => ({ enabled: false }))]);
+    res.json({ success: true, ...me, packs, ton: tonCfg });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -153,6 +154,19 @@ router.post('/tokens/invoice', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// ── TON Connect deposits (server verifies on-chain; frontend success is never trusted) ──
+router.post('/ton/intent', async (req, res) => {
+  const u = needUser(req, res); if (!u) return;
+  if (throttled(String(u.id))) return res.status(429).json({ error: 'Slow down a little.' });
+  try { res.json({ success: true, ...(await ton.createIntent(u.id, req.body?.ton)) }); }
+  catch (err) { res.status(400).json({ error: err.message }); }
+});
+router.post('/ton/check', async (req, res) => {
+  const u = needUser(req, res); if (!u) return;
+  try { res.json({ success: true, ...(await ton.checkUser(u.id)) }); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+
 // ── Admin (server-side ADMIN_TELEGRAM_IDS check on every route) ─────────────
 router.get('/admin/overview', requireAdmin, async (req, res) => {
   try { res.json({ success: true, ...(await aviator.adminOverview()) }); }
@@ -160,6 +174,15 @@ router.get('/admin/overview', requireAdmin, async (req, res) => {
 });
 router.post('/admin/settings', requireAdmin, async (req, res) => {
   try { res.json({ success: true, settings: await aviator.updateSettings(req.body || {}, req.adminTelegramId) }); }
+  catch (err) { res.status(400).json({ error: err.message }); }
+});
+
+router.get('/admin/ton', requireAdmin, async (req, res) => {
+  try { res.json({ success: true, ...(await ton.adminList()) }); }
+  catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/admin/ton', requireAdmin, async (req, res) => {
+  try { res.json({ success: true, settings: await ton.updateSettings(req.body || {}, req.adminTelegramId) }); }
   catch (err) { res.status(400).json({ error: err.message }); }
 });
 
