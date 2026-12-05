@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef, lazy, Suspense } from 'react';
 import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 import Feed from './components/Feed';
 import ChallengeView from './components/ChallengeView';
+import ErrorBoundary from './games/aviator/ErrorBoundary';
 const AviatorGame = lazy(() => import('./games/aviator/AviatorGame'));
 import SubscriptionBadge from './components/SubscriptionBadge';
 import { loginUser, getSubscription, getAdSettings } from './api';
@@ -206,9 +207,13 @@ function AppInner({
         )}
 
         {activeSection === 'aviator' && (
-          <Suspense fallback={<div className="flex-1 flex items-center justify-center"><p className="text-gray-500 text-sm">Loading Aviator…</p></div>}>
-            <AviatorGame initData={initData} />
-          </Suspense>
+          <div className="flex-1 flex flex-col" style={{ minHeight: 0 }}>
+            <ErrorBoundary title="Aviator hit a problem.">
+              <Suspense fallback={<div className="flex-1 flex items-center justify-center"><p className="text-gray-500 text-sm">Loading Aviator…</p></div>}>
+                <AviatorGame initData={initData} />
+              </Suspense>
+            </ErrorBoundary>
+          </div>
         )}
       </div>
 
