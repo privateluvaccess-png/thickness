@@ -8,10 +8,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@ton/core": "^0.56.3",
     "@tonconnect/ui-react": "^2.0.9",
     "axios": "^1.6.2",
-    "buffer": "^6.0.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },
