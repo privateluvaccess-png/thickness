@@ -1,6 +1,8 @@
 import React, { useState, lazy, Suspense } from 'react';
 import { createTokenInvoice } from '../../api';
 
+import ErrorBoundary from './ErrorBoundary';
+
 const TonDeposit = lazy(() => import('./TonDeposit'));
 
 // Deposit sheet: lists the admin-configured coin packs and opens Telegram's own
@@ -36,9 +38,11 @@ export default function AviatorWallet({ packs, ton, initData, onClose, onPaid, n
         </div>
       )}
       {method === 'ton' && ton?.enabled ? (
-        <Suspense fallback={<p className="text-gray-500 text-xs text-center py-3">Loading…</p>}>
-          <TonDeposit cfg={ton} initData={initData} notify={notify} onCredited={() => { onPaid(); }} />
-        </Suspense>
+        <ErrorBoundary title="TON deposit could not load.">
+          <Suspense fallback={<p className="text-gray-500 text-xs text-center py-3">Loading…</p>}>
+            <TonDeposit cfg={ton} initData={initData} notify={notify} onCredited={() => { onPaid(); }} />
+          </Suspense>
+        </ErrorBoundary>
       ) : (
         <>
       {(packs || []).length === 0 ? <p className="text-gray-500 text-xs">No packs available right now.</p> : packs.map(p => (
