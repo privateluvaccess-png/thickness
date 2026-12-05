@@ -168,6 +168,10 @@ export const aviatorCashout        = (initData, slot)       => API.post('/api/av
 export const getAviatorLeaderboard = (period)               => API.get(`/api/aviator/leaderboard?period=${period}`);
 export const verifyAviatorRound    = (roundId)              => API.get(`/api/aviator/verify/${roundId}`);
 export const createTokenInvoice    = (initData, packId)     => API.post('/api/aviator/tokens/invoice', { pack_id: packId }, authH(initData));
+export const createTonIntent       = (initData, ton)        => API.post('/api/aviator/ton/intent', { ton }, authH(initData));
+export const checkTonDeposits      = (initData)             => API.post('/api/aviator/ton/check', {}, authH(initData));
+export const getAdminTon           = (initData)             => API.get('/api/aviator/admin/ton', authH(initData));
+export const updateAdminTon        = (initData, settings)   => API.post('/api/aviator/admin/ton', settings, authH(initData));
 export const getAdminAviator       = (initData)             => API.get('/api/aviator/admin/overview', authH(initData));
 export const updateAdminAviator    = (initData, settings)   => API.post('/api/aviator/admin/settings', settings, authH(initData));
 
