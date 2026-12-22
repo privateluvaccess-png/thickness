@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import TonDepositAdmin from './TonDepositAdmin';
+import PromoAdmin from './PromoAdmin';
 import {
   getAdminStats, getAdminPosts, deletePost,
   getAdminPremiumBreakdown, getAdminPremiumHistory,
@@ -137,6 +138,8 @@ export default function AdminPanel({ initData, onClose }) {
                   <StatBox label="Premium Posts" value={stats.premiumPosts} />
                 </div>
               )}
+
+              <PromoAdmin initData={initData} />
 
               {/* Ad format toggles */}
               <AdsSection initData={initData} />
