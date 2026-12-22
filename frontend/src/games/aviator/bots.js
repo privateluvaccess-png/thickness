@@ -1,4 +1,3 @@
-
 export const SHOW_SEEDED_ACTIVITY = true;
 
 export const SEEDED_PLAYERS = [
@@ -49,10 +48,8 @@ function hash(value) {
   return h >>> 0;
 }
 
-export function getSeededRoundBets(roundId, roundStartMs = 0) {
-  const seed = hash(`${roundId}:${roundStartMs}`);
-
-  // Random-looking round population: 5 to 10 players.
+export function getSeededRoundBets(roundId) {
+  const seed = hash(roundId);
   const count = 5 + (seed % 6);
 
   const shuffled = [...SEEDED_PLAYERS].sort(
@@ -61,33 +58,24 @@ export function getSeededRoundBets(roundId, roundStartMs = 0) {
       hash(`${roundId}:${b}`)
   );
 
-  return shuffled
-    .slice(0, count)
-    .map((name, index) => {
-      const n = hash(`${roundId}:${name}:${index}`);
+  return shuffled.slice(0, count).map((name, index) => {
+    const n = hash(`${roundId}:${name}:${index}`);
 
-      const amount = [
-        20, 30, 50, 75, 100,
-        150, 200, 300, 500
-      ][n % 9];
+    const amount = [
+      20, 30, 50, 75, 100,
+      150, 200, 300, 500
+    ][n % 9];
 
-      const target =
-        1.15 + ((n >>> 5) % 420) / 100;
+    const target =
+      1.15 + ((n >>> 5) % 420) / 100;
 
-      const joinDelay =
-        250 + ((n >>> 13) % 5200);
-
-      const cashDelay =
-        7000 + ((n >>> 19) % 15000);
-
-      return {
-        name,
-        amount,
-        target,
-        joinDelay,
-        cashDelay,
-        key: `${roundId}-${index}`
-      };
-    })
-    .sort((a, b) => a.joinDelay - b.joinDelay);
+    return {
+      name,
+      amount,
+      target: Math.round(target * 100) / 100,
+      joinDelay: 300 + ((n >>> 13) % 6500),
+      cashoutDelay: 500 + ((n >>> 19) % 12000),
+      key: `demo-${roundId}-${index}`
+    };
+  }).sort((a, b) => a.joinDelay - b.joinDelay);
 }
