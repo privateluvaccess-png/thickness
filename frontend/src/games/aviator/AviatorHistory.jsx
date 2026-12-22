@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { verifyAviatorRound } from '../../api';
 
-// Public provably-fair check: shows the revealed seed and recomputes the crash
+// Admin-only fairness check: shows the revealed seed and recomputes the crash
 // point in the browser (HMAC-SHA256) so players don't have to trust the server.
 async function hmacHex(key, msg) {
   const enc = new TextEncoder();
@@ -14,7 +14,7 @@ async function sha256Hex(msg) {
   return [...d].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function VerifyModal({ roundId, onClose }) {
+export function VerifyModal({ initData, roundId, onClose }) {
   const [info, setInfo] = useState(null);
   const [local, setLocal] = useState(null);
   const [err, setErr] = useState('');
@@ -23,7 +23,7 @@ export function VerifyModal({ roundId, onClose }) {
     let alive = true;
     (async () => {
       try {
-        const r = (await verifyAviatorRound(roundId)).data;
+        const r = (await verifyAviatorRound(roundId, initData)).data;
         if (!alive) return; setInfo(r);
         if (!r.pending) {
           const hex = await hmacHex(r.server_seed, `${r.client_seed}:${r.nonce}`);
@@ -79,10 +79,10 @@ export default function AviatorHistory({ history, onVerify }) {
   return (
     <div className="flex flex-col gap-1.5">
       {history.map((h, i) => (
-        <button key={i} onClick={() => onVerify(h.round_id)} className="flex items-center justify-between bg-zinc-800/50 rounded-xl px-3 py-2.5 text-left">
+        <button key={i} onClick={() => onVerify?.(h.round_id)} className="flex items-center justify-between bg-zinc-800/50 rounded-xl px-3 py-2.5 text-left">
           <div>
             <p className="text-white text-sm font-semibold">Round #{h.round_id}</p>
-            <p className="text-gray-500 text-[11px]">Bet 🪙 {h.amount} · tap to verify</p>
+            <p className="text-gray-500 text-[11px]">Bet 🪙 {h.amount}{onVerify ? ' · tap to verify' : ''}</p>
           </div>
           <span className={`text-sm font-bold ${h.status === 'cashed' ? 'text-green-400' : 'text-red-400'}`}>
             {h.status === 'cashed' ? `+${h.payout - h.amount} (${h.multiplier.toFixed(2)}x)` : `−${h.amount}`}
