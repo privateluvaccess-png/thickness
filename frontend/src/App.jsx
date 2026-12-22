@@ -5,7 +5,7 @@ import ChallengeView from './components/ChallengeView';
 import ErrorBoundary from './games/aviator/ErrorBoundary';
 const AviatorGame = lazy(() => import('./games/aviator/AviatorGame'));
 import SubscriptionBadge from './components/SubscriptionBadge';
-import { loginUser, getSubscription, getAdSettings } from './api';
+import { loginUser, getSubscription, getAdSettings, getPromo } from './api';
 import { languageLabels, languageOrder } from './i18n/translations';
 import logo from './assets/logo.webp';
 import ProfileButton from './components/ProfileButton';
@@ -26,6 +26,11 @@ function AppInner({
   const [navigateToPostId, setNavigateToPostId] = useState(null);
   const [activeSection, setActiveSection] = useState('feed');
   const [showPromo, setShowPromo] = useState(true);
+  const [promo, setPromo] = useState(null);
+
+  useEffect(() => {
+    getPromo().then(r => setPromo(r.data.promo)).catch(() => {});
+  }, []);
   const [, forceTick] = useState(0);
 
   useEffect(() => {
@@ -67,7 +72,7 @@ function AppInner({
       }}
     >
 
-      {showPromo && <PromoBanner onClose={() => setShowPromo(false)} />}
+      {showPromo && promo?.enabled && <PromoBanner promo={promo} onClose={() => setShowPromo(false)} />}
 
       {/* Header */}
       <div
@@ -210,7 +215,7 @@ function AppInner({
           <div className="flex-1 flex flex-col" style={{ minHeight: 0 }}>
             <ErrorBoundary title="Aviator hit a problem.">
               <Suspense fallback={<div className="flex-1 flex items-center justify-center"><p className="text-gray-500 text-sm">Loading Aviator…</p></div>}>
-                <AviatorGame initData={initData} />
+                <AviatorGame initData={initData} isAdmin={isAdmin} />
               </Suspense>
             </ErrorBoundary>
           </div>
