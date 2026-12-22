@@ -157,13 +157,7 @@ export default function PlayerBets({
           {shownTotal.toLocaleString()} in play
         </span>
       </div>
-
-      {SHOW_SEEDED_ACTIVITY && (
-        <p className="text-amber-300/80 text-[10px]">
-          Simulated demo activity is separate from real bets.
-        </p>
-      )}
-
+      
       {currentRows.length === 0 && archivedDemo.length === 0 ? (
         <p className="text-gray-500 text-xs text-center py-3">
           Waiting for players...
