@@ -412,7 +412,7 @@ const TELEGRAM_FILE_API_ROOT = process.env.TELEGRAM_FILE_API_ROOT || 'https://ap
 // happened — success or the real error message from AWS SDK/R2.
 // GET /api/admin/test-r2?secret=YOUR_ADMIN_SECRET
 router.get('/test-r2', async (req, res) => {
-  if (req.query.secret !== process.env.ADMIN_SECRET) {
+  if (!process.env.ADMIN_SECRET || req.query.secret !== process.env.ADMIN_SECRET) {
     return res.status(403).json({ error: 'Invalid secret' });
   }
 
@@ -441,7 +441,7 @@ router.get('/test-r2', async (req, res) => {
 // it's failing before even reaching R2.
 // GET /api/admin/test-telegram-fetch?secret=YOUR_ADMIN_SECRET&file_id=SOME_FILE_ID
 router.get('/test-telegram-fetch', async (req, res) => {
-  if (req.query.secret !== process.env.ADMIN_SECRET) {
+  if (!process.env.ADMIN_SECRET || req.query.secret !== process.env.ADMIN_SECRET) {
     return res.status(403).json({ error: 'Invalid secret' });
   }
 
@@ -508,7 +508,7 @@ async function mirrorToR2(fileId, type) {
 // returns "remaining": 0.
 // GET /api/admin/backfill-r2?secret=YOUR_ADMIN_SECRET&limit=5
 router.get('/backfill-r2', async (req, res) => {
-  if (req.query.secret !== process.env.ADMIN_SECRET) {
+  if (!process.env.ADMIN_SECRET || req.query.secret !== process.env.ADMIN_SECRET) {
     return res.status(403).json({ error: 'Invalid secret' });
   }
 
@@ -543,6 +543,11 @@ router.get('/backfill-r2', async (req, res) => {
   }
 
   res.json(results);
+});
+
+router.post('/promo', require('../../middleware/requireAdmin'), async (req, res) => {
+  try { res.json({ success: true, promo: await require('../../modules/promo').updatePromo(req.body) }); }
+  catch (err) { res.status(400).json({ error: err.message }); }
 });
 
 module.exports = router;
