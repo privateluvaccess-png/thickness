@@ -15,7 +15,7 @@ router.get('/', async (req, res) => {
 router.delete('/', async (req, res) => {
   try {
     const adminSecret = process.env.ADMIN_SECRET;
-    if (req.headers['x-admin-secret'] !== adminSecret) {
+    if (!adminSecret || req.headers['x-admin-secret'] !== adminSecret) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     await clearActiveLink();
