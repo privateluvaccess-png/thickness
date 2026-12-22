@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import vibeLogo from '../assets/thicknessvibe.webp';
-import { openThicknessVibe } from '../config/thicknessvibe';
-
-const COUNTDOWN_SECONDS = 5;
 
 // Full-screen promo popup for ThicknessVibe. Shown on app open with a
 // 5-second countdown; the close button unlocks when it reaches 0.
-export default function PromoBanner({ onClose }) {
-  const [secondsLeft, setSecondsLeft] = useState(COUNTDOWN_SECONDS);
+export default function PromoBanner({ promo, onClose }) {
+  const [secondsLeft, setSecondsLeft] = useState(promo.countdown_seconds ?? 5);
+
+  function openPromo() {
+    const url = promo.button_url;
+    const tg = window.Telegram?.WebApp;
+    if (!url) return;
+    if (url.startsWith('https://t.me/') && tg?.openTelegramLink) tg.openTelegramLink(url);
+    else if (tg?.openLink) tg.openLink(url);
+    else window.open(url, '_blank', 'noopener');
+  }
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -47,25 +53,24 @@ export default function PromoBanner({ onClose }) {
 
         <div className="px-6 pt-10 pb-7 flex flex-col items-center">
           <img
-            src={vibeLogo}
-            alt="ThicknessVibe"
+            src={promo.image_url || vibeLogo}
+            alt=""
             style={{ width: 150, height: 150, objectFit: 'contain' }}
           />
 
           <h2 className="text-white text-2xl font-extrabold mt-4 leading-tight">
-            Discover Creators on Telegram
+            {promo.title}
           </h2>
           <p className="text-gray-400 text-sm mt-2">
-            ThicknessVibe is your social media discovery tool — find and
-            chat with creators directly on Telegram.
+            {promo.body}
           </p>
 
           <button
-            onClick={() => { openThicknessVibe(); onClose(); }}
+            onClick={() => { openPromo(); onClose(); }}
             className="w-full mt-6 py-3.5 rounded-2xl font-bold text-black text-base"
             style={{ background: 'linear-gradient(90deg,#fde047,#f59e0b)' }}
           >
-            💬 Chat Creators Now
+            {promo.button_text}
           </button>
 
           <p className="text-xs mt-4" style={{ color: canClose ? '#6b7280' : '#fbbf24' }}>
