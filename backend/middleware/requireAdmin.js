@@ -50,7 +50,7 @@ function requireAdmin(req, res, next) {
   if (!adminIds.includes(String(telegramUser.id))) {
     const reason = `Your Telegram ID (${telegramUser.id}) is not in ADMIN_TELEGRAM_IDS (currently configured: ${adminIds.join(', ')}).`;
     console.warn('[requireAdmin] rejected:', reason);
-    return res.status(403).json({ error: reason });
+    return res.status(403).json({ error: 'Admins only.' });
   }
 
   req.adminTelegramId = telegramUser.id;
