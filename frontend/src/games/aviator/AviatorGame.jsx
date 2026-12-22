@@ -298,12 +298,13 @@ export default function AviatorGame({ initData, isAdmin }) {
             </p>
 
             <PlayerBets
-              bets={bets}
-              players={snap.players}
-              totalBets={snap.total_bets}
-              round={round}
-              serverNow={serverNow}
-            />
+  bets={bets}
+  players={snap.players}
+  totalBets={snap.total_bets}
+  round={round}
+  lastRound={snap.last_round}
+  serverNow={serverNow}
+/>
           </div>
         )}
 
