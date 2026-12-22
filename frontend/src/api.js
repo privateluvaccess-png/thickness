@@ -166,7 +166,7 @@ export const getAviatorMe          = (initData)             => API.get('/api/avi
 export const placeAviatorBet       = (initData, body)       => API.post('/api/aviator/bet', body, authH(initData));
 export const aviatorCashout        = (initData, slot)       => API.post('/api/aviator/cashout', { slot }, authH(initData));
 export const getAviatorLeaderboard = (period)               => API.get(`/api/aviator/leaderboard?period=${period}`);
-export const verifyAviatorRound    = (roundId)              => API.get(`/api/aviator/verify/${roundId}`);
+export const verifyAviatorRound    = (roundId, initData) => API.get(`/api/aviator/verify/${roundId}`, { headers: { 'x-telegram-init-data': initData } });
 export const createTokenInvoice    = (initData, packId)     => API.post('/api/aviator/tokens/invoice', { pack_id: packId }, authH(initData));
 export const createTonIntent       = (initData, ton)        => API.post('/api/aviator/ton/intent', { ton }, authH(initData));
 export const checkTonDeposits      = (initData)             => API.post('/api/aviator/ton/check', {}, authH(initData));
@@ -186,3 +186,7 @@ export const grantAdminTokens = (initData, userId, amount, note) =>
   API.post('/api/admin/tokens/grant', { user_id: userId, amount, note }, { headers: { 'x-telegram-init-data': initData } });
 export const getAdminTokenUser = (initData, userId) =>
   API.get(`/api/admin/tokens/user/${userId}`, { headers: { 'x-telegram-init-data': initData } });
+
+export const getPromo = () => API.get('/api/ads/promo');
+export const updateAdminPromo = (initData, fields) =>
+  API.post('/api/admin/promo', fields, { headers: { 'x-telegram-init-data': initData } });
