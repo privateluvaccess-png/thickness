@@ -1,6 +1,7 @@
 // TON Connect deposits. The browser only ASKS the wallet to send TON; coins are
 // credited here, and only after the payment is found on-chain (toncenter) with the
 // unique memo of a pending intent. Frontend "success" is never trusted.
+const { notifyAdmins } = require('../adminNotify');
 const crypto = require('crypto');
 const supabase = require('../../supabase');
 
@@ -106,6 +107,9 @@ async function checkUser(userId) {
       const { data, error } = await supabase.rpc('ton_deposit_settle', { p_memo: p.memo, p_tx: tx.hash, p_nano: String(tx.value) });
       if (error) { console.error('[ton] settle error:', error.message); results.push({ memo: p.memo, status: 'pending' }); continue; }
       const row = data?.[0] || {};
+      if (row.ok && row.reason !== 'duplicate') {
+        notifyAdmins(require('../../bot'), `💎 TON deposit: ${Number(tx.value) / 1e9} TON\nUser ID ${userId}\nCoins credited: ${row.coins || 0}`);
+      }
       results.push({ memo: p.memo, status: row.ok ? 'credited' : (row.reason === 'underpaid' ? 'underpaid' : 'pending'), coins: row.coins || 0 });
     }
   }
@@ -113,6 +117,21 @@ async function checkUser(userId) {
     .eq('user_id', String(userId)).order('id', { ascending: false }).limit(10);
   return { results, recent: recent || [] };
 }
+
+// Credits (and reports) deposits even if the user closed the app after paying.
+async function sweepPending() {
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const { data } = await supabase.from('ton_deposits').select('user_id')
+    .eq('status', 'pending').gte('created_at', since).limit(200);
+  for (const id of new Set((data || []).map(r => r.user_id))) await checkUser(id);
+}
+let sweeping = false;
+setInterval(async () => {
+  if (sweeping) return;
+  sweeping = true;
+  try { await sweepPending(); } catch (err) { console.error('[ton] sweep:', err.message); }
+  sweeping = false;
+}, 60 * 1000).unref();
 
 async function adminList() {
   const [settings, deposits] = await Promise.all([
