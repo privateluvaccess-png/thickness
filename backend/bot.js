@@ -3,6 +3,7 @@ const { getOrCreateUser, setNotificationsEnabled } = require('./modules/users');
 const { syncPost, deletePost } = require('./modules/posts');
 const { setActiveLink } = require('./modules/link');
 const { fulfillPayment } = require('./modules/payments');
+const { notifyAdmins } = require('./modules/adminNotify');
 const { broadcastNewPost } = require('./modules/broadcast');
 const { autoPostVideoToX } = require('./modules/twitter');
 const { FREE_CHANNEL_ID, PREMIUM_CHANNEL_ID } = require('./config/channels');
@@ -149,6 +150,10 @@ bot.on('message', async (ctx) => {
   const parts = payload.split('_');
   const telegramId = parts[parts.length - 1];
   const productKey = parts.slice(0, -1).join('_');
+
+  const who = ctx.from?.username ? `@${ctx.from.username}` : ctx.from?.first_name || 'A user';
+  const item = productKey.startsWith('tk_') ? `${productKey.split('_')[1]} coins` : productKey;
+  notifyAdmins(bot, `⭐ Stars payment: ${payment.total_amount} Stars\n${who} (ID ${telegramId})\nItem: ${item}`);
 
   await fulfillPayment(productKey, telegramId, ctx, payment);
 });
