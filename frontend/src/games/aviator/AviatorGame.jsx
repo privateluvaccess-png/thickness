@@ -11,7 +11,7 @@ import { placeAviatorBet, aviatorCashout } from '../../api';
 
 const TABS = [['play', '✈️ Play'], ['leaders', '🏆 Leaders'], ['history', '🧾 My bets']];
 
-export default function AviatorGame({ initData }) {
+export default function AviatorGame({ initData, isAdmin }) {
   const { snap, bets, me, setMe, connected, serverNow, refreshMe } = useAviator(initData);
   const [tab, setTab] = useState('play');
   const [busy, setBusy] = useState(false);
@@ -103,7 +103,7 @@ export default function AviatorGame({ initData }) {
   return (
     <div className="flex-1 flex flex-col" style={{ minHeight: 0 }}>
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-6 flex flex-col gap-3" style={{ minHeight: 0 }}>
-        {verifyId && <VerifyModal roundId={verifyId} onClose={() => setVerifyId(null)} />}
+        {verifyId && <VerifyModal initData={initData} roundId={verifyId} onClose={() => setVerifyId(null)} />}
 
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-white text-lg font-bold">✈️ Aviator <span className={`inline-block w-2 h-2 rounded-full align-middle ${connected ? 'bg-green-500' : 'bg-amber-500'}`} title={connected ? 'Live' : 'Reconnecting'} /></h2>
@@ -128,7 +128,7 @@ export default function AviatorGame({ initData }) {
             {!snap.enabled && !round && (
               <div className="bg-zinc-800/60 rounded-2xl p-6 text-center"><p className="text-gray-300 text-sm">Aviator is paused right now. Check back soon.</p></div>
             )}
-            <CrashHistory recent={snap.recent} onPick={setVerifyId} />
+            <CrashHistory recent={snap.recent} onPick={isAdmin ? setVerifyId : undefined} />
             <AviatorCanvas snap={snap} serverNow={serverNow} crash={crash} />
             <div className="grid grid-cols-1 gap-2.5">
               {[1, 2].map(slot => (
@@ -142,7 +142,7 @@ export default function AviatorGame({ initData }) {
         )}
 
         {tab === 'leaders' && <AviatorLeaderboard stats={me?.stats} />}
-        {tab === 'history' && <AviatorHistory history={me?.history} onVerify={setVerifyId} />}
+        {tab === 'history' && <AviatorHistory history={me?.history} onVerify={isAdmin ? setVerifyId : undefined} />}
       </div>
     </div>
   );
