@@ -10,4 +10,9 @@ router.get('/settings', async (req, res) => {
   }
 });
 
+router.get('/promo', async (req, res) => {
+  try { res.json({ success: true, promo: await require('../../modules/promo').getPromo() }); }
+  catch (err) { res.status(500).json({ error: 'Could not load the promo.' }); }
+});
+
 module.exports = router;
